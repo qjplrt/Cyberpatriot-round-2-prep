@@ -1,0 +1,688 @@
+CyberPatriot Debian 12: Configuration Files, Permissions & Hardening Guide
+This is your reference for opening, inspecting and editing Debian security configuration files during CyberPatriot.
+
+It includes:
+- Exact file locations.
+- Commands to open and edit each file.
+- Important configuration lines.
+- Recommended security values.
+- What to preserve when a critical service is required.
+- How to validate changes without locking yourself out.
+Important: Recommended values below are security baselines, not guaranteed competition requirements. The README takes priority. Never change a setting simply because it differs from an example.
+
+1. Opening, editing and inspecting files
+Essential commands
+Command	Purpose
+sudo nano FILE	Open and edit
+cat FILE	Display file
+sudo less FILE	Read file page by page
+grep -n "SETTING" FILE	Find a setting
+stat FILE	Check ownership and permissions
+ls -la DIRECTORY	Show all directory contents
+sudo cp -a FILE FILE.backup	Back up file
+sudo diff -u FILE.backup FILE	Compare changes
+
+Nano shortcuts
+Shortcut	Action
+Ctrl + O	Save
+Enter	Confirm
+Ctrl + X	Exit
+Ctrl + W	Search
+Ctrl + K	Cut line
+Ctrl + U	Paste line
+
+Before editing any file
+sudo cp -a /PATH/FILE /PATH/FILE.backup
+sudo nano /PATH/FILE
+
+
+
+2. User and account security
+Important files
+File	Purpose	Open command
+/etc/passwd	User accounts	cat /etc/passwd
+/etc/shadow	Password hashes and expiration	sudo less /etc/shadow
+/etc/group	Group memberships	cat /etc/group
+/etc/gshadow	Protected group information	sudo less /etc/gshadow
+/etc/sudoers	Administrator privileges	sudo visudo
+/etc/sudoers.d/	Additional sudo rules	sudo ls -la /etc/sudoers.d/
+
+What to inspect
+# Accounts with UID 0
+awk -F: '$3 == 0 {print $1, $3}' /etc/passwd
+
+# Human users
+awk -F: '$3 >= 1000 && $3 < 60000 {print $1, $3}' /etc/passwd
+
+# Sudo group
+getent group sudo
+
+# All groups
+cat /etc/group
+
+# Password status
+sudo passwd -S USERNAME
+
+# Password expiration
+sudo chage -l USERNAME
+
+
+What to change
+Situation	Command
+Unauthorized account	sudo deluser USERNAME
+Unauthorized sudo member	sudo deluser USERNAME sudo
+Authorized user needs sudo	sudo usermod -aG sudo USERNAME
+Change password	sudo passwd USERNAME
+Lock password authentication	sudo passwd -l USERNAME
+Unlock password authentication	sudo passwd -u USERNAME
+Force password change	sudo passwd -e USERNAME
+Set maximum password age	sudo chage -M 90 USERNAME
+Set warning period	sudo chage -W 7 USERNAME
+
+Don't delete accounts just because you don't recognize them. Confirm they are unauthorized and not needed by a system service.
+
+3. Password policies: /etc/login.defs
+Open:
+sudo nano /etc/login.defs
+
+
+Important lines to understand
+Setting	Example value	Purpose
+PASS_MAX_DAYS	90	Maximum password age
+PASS_MIN_DAYS	1	Minimum password age
+PASS_WARN_AGE	7	Expiration warning
+UID_MIN	1000	First regular user UID
+UMASK	027	Default file creation mask
+
+Example configuration:
+PASS_MAX_DAYS   90
+PASS_MIN_DAYS   1
+PASS_WARN_AGE   7
+UID_MIN         1000
+UMASK           027
+
+
+What to change: Only set password aging and defaults if the README or applicable policy requires them. Changes to login.defs do not automatically update existing users' password expiration settings. Use chage for existing accounts.
+
+4. Password complexity: /etc/security/pwquality.conf
+Open:
+sudo nano /etc/security/pwquality.conf
+
+
+Important settings
+Setting	Example	Purpose
+minlen	12	Minimum password length
+dcredit	-1	Require a digit
+ucredit	-1	Require uppercase
+lcredit	-1	Require lowercase
+ocredit	-1	Require special character
+maxrepeat	3	Limit repeated characters
+difok	3	Require difference from old password
+
+Example:
+minlen = 12
+dcredit = -1
+ucredit = -1
+lcredit = -1
+ocredit = -1
+maxrepeat = 3
+difok = 3
+
+
+What to change: These values only take effect when the appropriate PAM password-quality module is configured. Check /etc/pam.d/common-password and the installed PAM modules first.
+
+5. PAM authentication
+Important files:
+File	Purpose
+/etc/pam.d/common-auth	Authentication
+/etc/pam.d/common-password	Password changes
+/etc/pam.d/common-account	Account restrictions
+/etc/pam.d/common-session	Login sessions
+/etc/pam.d/login	Console login
+
+Open:
+sudo nano /etc/pam.d/common-auth
+sudo nano /etc/pam.d/common-password
+sudo nano /etc/pam.d/common-account
+
+
+What to look for
+- Password quality enforcement.
+- Password reuse restrictions.
+- Authentication failure handling.
+- Account expiration enforcement.
+- Correct PAM module ordering.
+What lines to change: There is no safe universal replacement for these files. PAM control flags such as required, requisite, sufficient and optional affect authentication flow. A misplaced line can lock out all users.
+
+Inspect existing configuration and use the README's exact requirements before editing.
+
+6. Sudo security: /etc/sudoers
+Open:
+sudo visudo
+
+
+Check syntax:
+sudo visudo -c
+
+
+Inspect additional configuration:
+sudo ls -la /etc/sudoers.d/
+
+
+What to inspect
+- Unauthorized users with administrator privileges.
+- Unexpected NOPASSWD rules.
+- Unexpected wildcard permissions.
+- Unauthorized groups granted sudo access.
+- Rules granting unrestricted privileges.
+Example of a typical administrator group rule:
+%sudo ALL=(ALL:ALL) ALL
+
+
+This allows members of the sudo group to execute commands as other users after authentication.
+
+What to change: Remove unauthorized individual rules using visudo. Don't delete the normal administrator group rule if legitimate administrators need it.
+
+Never edit sudoers with ordinary nano.
+
+7. File and directory permissions
+Important commands
+# Inspect permissions
+stat -c '%A %a %U:%G %n' FILE
+
+# Change permissions
+sudo chmod 640 FILE
+
+# Change owner
+sudo chown root:root FILE
+
+# Change owner and group
+sudo chown root:shadow FILE
+
+# Inspect directories
+ls -la DIRECTORY
+
+# Find world-writable files
+sudo find /etc /usr/local -type f -perm -0002 -ls
+
+# Find SUID files
+sudo find /usr -type f -perm -4000 -ls
+
+# Find SGID files
+sudo find /usr -type f -perm -2000 -ls
+
+
+Important system file permissions
+These are common Debian security baselines.
+File	Owner	Group	Mode
+/etc/passwd	root	root	644
+/etc/group	root	root	644
+/etc/shadow	root	shadow	640
+/etc/gshadow	root	shadow	640
+/etc/sudoers	root	root	440
+
+Inspect:
+stat -c '%A %a %U:%G %n' \
+/etc/passwd /etc/group /etc/shadow \
+/etc/gshadow /etc/sudoers
+
+
+If verified incorrect, standard corrections are:
+sudo chown root:root /etc/passwd /etc/group
+sudo chmod 644 /etc/passwd /etc/group
+
+sudo chown root:shadow /etc/shadow /etc/gshadow
+sudo chmod 640 /etc/shadow /etc/gshadow
+
+sudo chown root:root /etc/sudoers
+sudo chmod 440 /etc/sudoers
+
+sudo visudo -c
+
+
+Important directory permissions
+Directory	Common mode	Purpose
+/root	700	Private root directory
+/tmp	1777	Shared temporary directory
+/var/tmp	1777	Shared temporary directory
+/home/USERNAME	700	Private user home
+
+Inspect:
+stat -c '%A %a %U:%G %n' \
+/root /tmp /var/tmp /home
+
+
+Never recursively change permissions on all of /etc, /usr or /home.
+
+8. SSH security: /etc/ssh/sshd_config
+High priority
+Open:
+sudo nano /etc/ssh/sshd_config
+
+
+Also inspect:
+sudo ls -la /etc/ssh/sshd_config.d/
+
+
+Important configuration lines
+Setting	Common security baseline	Purpose
+PermitRootLogin	no	Prevent direct root SSH login
+PermitEmptyPasswords	no	Prevent empty-password login
+X11Forwarding	no	Disable X11 forwarding
+MaxAuthTries	4	Limit authentication attempts
+PubkeyAuthentication	yes	Permit key authentication
+PasswordAuthentication	Scenario-dependent	Permit password authentication
+AllowUsers	Scenario-dependent	Restrict SSH users
+
+Example:
+PermitRootLogin no
+PermitEmptyPasswords no
+X11Forwarding no
+MaxAuthTries 4
+PubkeyAuthentication yes
+
+
+Important: finding the effective settings
+SSH can load settings from multiple configuration files.
+
+Run:
+sudo sshd -T
+
+
+Find individual values:
+sudo sshd -T | grep -E \
+'permitrootlogin|passwordauthentication|pubkeyauthentication|x11forwarding|maxauthtries'
+
+
+Validate before applying:
+sudo sshd -t
+sudo systemctl reload ssh
+
+
+Do not change PasswordAuthentication to no unless you have verified that an alternative authentication method works and the README permits it.
+
+Never close your working SSH session until you have successfully tested another connection.
+
+9. Firewall: UFW
+Configuration directory:
+/etc/ufw/
+
+
+Open:
+sudo nano /etc/ufw/ufw.conf
+
+
+Inspect rules:
+sudo ufw status verbose
+sudo ufw status numbered
+
+
+Important settings
+Setting	Meaning
+ENABLED=yes	Enable UFW
+IPV6=yes	Enable IPv6 firewall handling
+
+Typical configuration:
+ENABLED=yes
+IPV6=yes
+
+
+Commands
+# Inspect firewall
+sudo ufw status verbose
+
+# Allow SSH
+sudo ufw allow 22/tcp
+
+# Allow HTTP
+sudo ufw allow 80/tcp
+
+# Allow HTTPS
+sudo ufw allow 443/tcp
+
+# Remove rule
+sudo ufw delete RULE_NUMBER
+
+# Check numbered rules
+sudo ufw status numbered
+
+
+What to change
+Only allow ports required by the scenario and the machine's legitimate services.
+
+Do not reset the firewall or enable it remotely until you have verified all required access paths.
+
+10. Kernel security: /etc/sysctl.conf
+Open:
+sudo nano /etc/sysctl.conf
+
+
+Also inspect:
+ls -la /etc/sysctl.d/
+
+
+Important kernel settings
+Setting	Common hardened value	Purpose
+kernel.randomize_va_space	2	Address space randomization
+kernel.dmesg_restrict	1	Restrict kernel logs
+kernel.kptr_restrict	2	Restrict kernel pointer exposure
+kernel.yama.ptrace_scope	1	Restrict process tracing
+net.ipv4.tcp_syncookies	1	TCP SYN flood protection
+net.ipv4.conf.all.accept_redirects	0	Disable accepting redirects
+net.ipv4.conf.default.accept_redirects	0	Default redirect protection
+net.ipv4.conf.all.send_redirects	0	Disable sending redirects
+
+Example configuration:
+kernel.randomize_va_space = 2
+kernel.dmesg_restrict = 1
+kernel.kptr_restrict = 2
+kernel.yama.ptrace_scope = 1
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+
+
+Apply and verify
+sudo sysctl --system
+
+sysctl kernel.randomize_va_space
+sysctl kernel.dmesg_restrict
+sysctl kernel.kptr_restrict
+
+
+These are general security baselines. Router, forwarding and network functionality may require different settings.
+
+11. Critical services and what to change
+This is where you need to pay close attention to the README.
+Service	Common purpose	What to do
+ssh	Remote administration	Preserve required access; harden SSH
+apache2	Web server	Preserve if README requires it
+nginx	Web server	Preserve if required
+ufw	Firewall	Configure required network access
+apparmor	Mandatory access control	Preserve enforcement
+cron	Scheduled jobs	Inspect jobs and permissions
+rsyslog	Logging	Preserve required logging
+NetworkManager	Network connectivity	Preserve connectivity
+systemd-logind	Login sessions	Avoid disabling
+dbus	System communication	Avoid disabling
+unattended-upgrades	Automatic updates	Check requirements
+
+Investigate any service
+systemctl status SERVICE
+systemctl is-enabled SERVICE
+systemctl cat SERVICE
+systemctl list-dependencies SERVICE
+journalctl -u SERVICE -n 50
+
+
+If confirmed unnecessary
+sudo systemctl disable --now SERVICE
+
+
+Only use that command after confirming that the service isn't needed by the OS, another required service or the README.
+
+12. Apache web server configuration
+Only relevant if Apache is installed or required.
+
+Main directory:
+/etc/apache2/
+
+
+Important files:
+File	Purpose
+apache2.conf	Main configuration
+ports.conf	Listening ports
+sites-enabled/	Enabled websites
+sites-available/	Available website configurations
+mods-enabled/	Enabled modules
+conf-enabled/	Enabled additional configuration
+
+Open:
+sudo nano /etc/apache2/apache2.conf
+sudo nano /etc/apache2/ports.conf
+
+
+Inspect:
+sudo apache2ctl -S
+sudo apache2ctl -M
+sudo apache2ctl configtest
+
+
+Security directives to understand
+Directive	Purpose
+ServerTokens	Controls server version information
+ServerSignature	Controls server signature
+Options	Controls directory features
+AllowOverride	Controls .htaccess overrides
+Directory	Defines directory access policy
+
+Don't replace an existing website configuration with generic settings. Preserve the site's functionality and only change directives that are relevant to the README or verified weaknesses.
+
+13. AppArmor
+Main directories:
+/etc/apparmor/
+/etc/apparmor.d/
+
+
+Inspect:
+sudo aa-status
+systemctl status apparmor
+ls -la /etc/apparmor.d/
+
+
+Important concepts
+Mode	Meaning
+Enforce	Profile restrictions are enforced
+Complain	Violations are logged but not blocked
+Unconfined	No AppArmor profile restrictions
+
+What to change: If a required application has a profile that should be enforced, investigate its profile and logs before changing its mode.
+
+Don't disable AppArmor globally.
+
+14. Cron and scheduled jobs
+Important directories:
+/etc/cron.d/
+/etc/cron.daily/
+/etc/cron.hourly/
+/etc/cron.weekly/
+/etc/cron.monthly/
+
+
+Inspect:
+crontab -l
+sudo crontab -l
+
+sudo ls -la /etc/cron.d/
+sudo ls -la /etc/cron.daily/
+
+systemctl list-timers --all
+
+
+What to investigate
+- Unrecognized scripts.
+- Unexpected scheduled jobs.
+- Scripts with unsafe permissions.
+- Jobs running with unnecessary privileges.
+- Jobs belonging to unauthorized users.
+Don't delete scheduled jobs without identifying what they do.
+
+15. Automatic updates
+Important files:
+/etc/apt/apt.conf.d/20auto-upgrades
+/etc/apt/sources.list
+/etc/apt/sources.list.d/
+
+
+Inspect:
+cat /etc/apt/apt.conf.d/20auto-upgrades
+apt list --upgradable
+systemctl status unattended-upgrades
+
+
+Example automatic update settings:
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+
+
+What to change: Only enable automatic upgrades if required or appropriate for the scenario. The competition may expect a particular package version or repository configuration.
+
+16. File systems and mount security
+Important file:
+/etc/fstab
+
+
+Open:
+sudo nano /etc/fstab
+
+
+Inspect:
+findmnt
+findmnt -no TARGET,OPTIONS
+
+
+Important mount options
+Option	Purpose
+nosuid	Ignore SUID/SGID bits
+nodev	Ignore device files
+noexec	Prevent execution from filesystem
+ro	Mount read-only
+rw	Mount read/write
+
+These options are useful in appropriate locations, but blindly adding them can break software, temporary directories and applications.
+
+Don't change /etc/fstab unless you understand the filesystem and have verified the requirement.
+
+17. Network configuration
+Important files:
+File	Purpose
+/etc/hosts	Local hostname resolution
+/etc/hostname	Computer hostname
+/etc/resolv.conf	DNS configuration
+/etc/network/interfaces	Traditional network interface configuration
+
+Commands:
+ip addr
+ip route
+ip -brief link
+ss -tulpn
+getent hosts debian.org
+
+
+What to change: Only modify network configuration when the README or a verified issue requires it. Preserve DNS, routing and connectivity.
+
+18. Logs and auditing
+Important locations:
+Location	Purpose
+/var/log/auth.log	Authentication logs
+/var/log/syslog	General system logs
+/var/log/apt/	Package management logs
+/var/log/apache2/	Apache logs
+journalctl	systemd journal
+
+Commands:
+# Authentication logs
+sudo tail -n 100 /var/log/auth.log
+
+# SSH logs
+sudo journalctl -u ssh
+
+# Warnings
+sudo journalctl -p warning
+
+# Errors
+sudo journalctl -p err
+
+# Recent logins
+last -n 30
+
+# Failed logins
+sudo lastb -n 30
+
+# Logged-in users
+who
+
+
+What to change: Usually nothing in the logs themselves. Investigate suspicious activity and ensure required logging services remain operational.
+
+19. Quick reference: README requirement to file
+If README mentions...	Inspect this
+Password requirements	/etc/login.defs, /etc/security/pwquality.conf
+Account restrictions	/etc/passwd, /etc/shadow
+Administrator access	/etc/sudoers, /etc/group
+SSH access	/etc/ssh/sshd_config
+Firewall	/etc/ufw/
+Kernel security	/etc/sysctl.conf, /etc/sysctl.d/
+File permissions	stat, chmod, chown
+Authentication	/etc/pam.d/
+Web server	/etc/apache2/
+AppArmor	/etc/apparmor.d/
+Scheduled jobs	/etc/cron.d/, crontabs
+Updates	/etc/apt/apt.conf.d/
+Mount security	/etc/fstab
+DNS and networking	/etc/hosts, /etc/resolv.conf
+Logging	/var/log/, journalctl
+
+
+20. Final verification commands
+After making changes, run these checks.
+# User accounts
+awk -F: '$3 == 0 {print $1}' /etc/passwd
+getent group sudo
+
+# Password policy
+sudo chage -l USERNAME
+
+# Sensitive permissions
+stat /etc/passwd /etc/group /etc/shadow \
+/etc/gshadow /etc/sudoers
+
+# Sudo configuration
+sudo visudo -c
+
+# SSH configuration
+sudo sshd -t
+sudo sshd -T
+
+# Firewall
+sudo ufw status verbose
+
+# Services
+systemctl --failed
+
+# Kernel
+sysctl kernel.randomize_va_space
+sysctl kernel.dmesg_restrict
+
+# Packages
+apt list --upgradable
+
+# Network
+ip route
+sudo ss -tulpn
+
+# Recent errors
+sudo journalctl -p err -n 50
+
+
+21. Competition decision checklist
+Debian competition checklist
+0/12
+
+
+
+[ ] Read every README requirement
+[ ] Back up configuration before editing
+[ ] Identify required users and groups
+[ ] Identify critical services
+[ ] Check sensitive file permissions
+[ ] Check SSH configuration
+[ ] Check firewall requirements
+[ ] Check password policies
+[ ] Check kernel security settings
+[ ] Check prohibited files
+[ ] Validate modified configurations
+[ ] Verify all required services still work
+Reset checklist
+My biggest recommendation: Learn the files and commands, but don't memorize one universal set of values. CyberPatriot scoring depends on the actual image and README. The best competitor knows exactly which setting needs changing, why it needs changing, and how to verify that the change didn't break anything.
