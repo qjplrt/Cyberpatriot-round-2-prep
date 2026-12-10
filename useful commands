@@ -1,0 +1,697 @@
+1. Users and account management
+High priority
+View users
+# All local accounts
+cat /etc/passwd
+
+# All human users (usually UID >= 1000)
+awk -F: '$3 >= 1000 && $3 < 60000 {print $1, $3, $6, $7}' /etc/passwd
+
+# Accounts with root privileges
+awk -F: '$3 == 0 {print $1}' /etc/passwd
+
+# Specific user information
+id USERNAME
+
+# All groups
+cat /etc/group
+
+# Groups belonging to a user
+groups USERNAME
+
+# Check sudo privileges
+sudo -l -U USERNAME
+
+
+Change passwords
+This is one of the most useful things to learn.
+# Change your own password
+passwd
+
+# Change another user's password
+sudo passwd USERNAME
+
+# Change root password
+sudo passwd root
+
+# Check password status
+sudo passwd -S USERNAME
+
+# Check password expiration
+sudo chage -l USERNAME
+
+# Force password change at next login
+sudo passwd -e USERNAME
+
+
+Changing multiple passwords:
+for user in user1 user2 user3; do
+    sudo passwd "$user"
+done
+
+
+This prompts you to enter each password without putting passwords in your shell history.
+Password expiration policies
+# Set maximum password age to 90 days
+sudo chage -M 90 USERNAME
+
+# Minimum password age: 1 day
+sudo chage -m 1 USERNAME
+
+# Warn 7 days before expiration
+sudo chage -W 7 USERNAME
+
+# Set account expiration date
+sudo chage -E YYYY-MM-DD USERNAME
+
+# View policy
+sudo chage -l USERNAME
+
+
+Don't apply expiration policies indiscriminately. Check the README or competition requirements first.
+
+Debian's passwd and chage commands manage passwords and account aging. 
+Debian+1
+
+Lock and unlock accounts
+# Lock password authentication
+sudo passwd -l USERNAME
+
+# Unlock password authentication
+sudo passwd -u USERNAME
+
+# Check status
+sudo passwd -S USERNAME
+
+
+Important: locking a password doesn't necessarily disable SSH-key authentication.
+Create and delete accounts
+# Create user with home directory
+sudo adduser USERNAME
+
+# Create group
+sudo addgroup GROUPNAME
+
+# Add user to group
+sudo usermod -aG GROUPNAME USERNAME
+
+# Remove user from group
+sudo deluser USERNAME GROUPNAME
+
+# Delete account
+sudo deluser USERNAME
+
+# Delete account AND home directory
+sudo deluser --remove-home USERNAME
+
+
+Be careful
+ Never delete or lock accounts until you've identified whether they're legitimate competition accounts or required system accounts.
+2. Sudo and root privileges
+# Display sudo group
+getent group sudo
+
+# Add user to sudo group
+sudo usermod -aG sudo USERNAME
+
+# Remove user from sudo group
+sudo deluser USERNAME sudo
+
+# Check sudo configuration
+sudo visudo -c
+
+# Edit sudoers safely
+sudo visudo
+
+# View sudoers directory
+ls -la /etc/sudoers.d/
+
+# Find users with UID 0
+awk -F: '$3 == 0 {print $1}' /etc/passwd
+
+
+Never edit /etc/sudoers with a normal text editor. Use visudo because it validates the configuration.
+3. File permissions and ownership
+High priority
+You need to understand these extremely well.
+Basic permissions
+Permission	Number	Meaning
+Read	4	View file
+Write	2	Modify file
+Execute	1	Execute file
+
+Examples:
+# Owner: read/write, group: read, others: none
+sudo chmod 640 FILE
+
+# Owner: full, group: read/execute, others: none
+sudo chmod 750 DIRECTORY
+
+# Owner: full access only
+sudo chmod 700 DIRECTORY
+
+# Read/write for owner, read-only for others
+sudo chmod 644 FILE
+
+
+Change ownership
+# Change owner
+sudo chown USERNAME FILE
+
+# Change owner and group
+sudo chown USERNAME:GROUPNAME FILE
+
+# Change group
+sudo chgrp GROUPNAME FILE
+
+# Recursively change ownership
+sudo chown -R USERNAME:GROUPNAME DIRECTORY
+
+
+Find suspicious permissions
+# World-writable files
+sudo find / -xdev -type f -perm -0002 -ls 2>/dev/null
+
+# World-writable directories
+sudo find / -xdev -type d -perm -0002 -ls 2>/dev/null
+
+# SUID files
+sudo find / -xdev -type f -perm -4000 -ls 2>/dev/null
+
+# SGID files
+sudo find / -xdev -type f -perm -2000 -ls 2>/dev/null
+
+# Files owned by a particular user
+sudo find /home -user USERNAME -ls
+
+
+Do not remove SUID or SGID permissions from everything. Some legitimate system programs need them.
+4. SSH hardening
+High priority
+Inspect SSH
+# SSH service status
+sudo systemctl status ssh
+
+# SSH configuration
+sudo nano /etc/ssh/sshd_config
+
+# Effective SSH configuration
+sudo sshd -T
+
+# Validate SSH configuration
+sudo sshd -t
+
+# View SSH connections
+ss -tnp
+
+
+Important SSH settings
+Setting	Common secure configuration
+PermitRootLogin	no
+PermitEmptyPasswords	no
+X11Forwarding	no
+MaxAuthTries	3 or 4
+PasswordAuthentication	Depends on requirements
+PubkeyAuthentication	yes
+
+These are examples, not universal competition requirements.
+Apply changes
+# Validate before reloading
+sudo sshd -t
+
+# Reload SSH configuration
+sudo systemctl reload ssh
+
+# Check status
+sudo systemctl status ssh
+
+
+Never disable your only working authentication method before testing another way to log in. Keep an existing session open while testing changes.
+5. UFW firewall
+Check firewall
+sudo ufw status
+sudo ufw status verbose
+sudo ufw status numbered
+
+
+Firewall commands
+# Allow SSH
+sudo ufw allow 22/tcp
+
+# Allow HTTP
+sudo ufw allow 80/tcp
+
+# Allow HTTPS
+sudo ufw allow 443/tcp
+
+# Delete a rule
+sudo ufw delete RULE_NUMBER
+
+# Enable firewall
+sudo ufw enable
+
+# Disable firewall
+sudo ufw disable
+
+# Reset firewall rules
+sudo ufw reset
+
+
+Default policies
+# Deny incoming traffic
+sudo ufw default deny incoming
+
+# Allow outgoing traffic
+sudo ufw default allow outgoing
+
+# Check rules
+sudo ufw status verbose
+
+
+Warning: Do not enable UFW remotely without first allowing the required management connection. Otherwise, you could lock yourself out.
+6. Linux services and processes
+Inspect services
+# Running services
+systemctl --type=service --state=running
+
+# Enabled services
+systemctl list-unit-files --state=enabled
+
+# Failed services
+systemctl --failed
+
+# Check individual service
+systemctl status SERVICE
+
+
+Manage services
+# Start
+sudo systemctl start SERVICE
+
+# Stop
+sudo systemctl stop SERVICE
+
+# Restart
+sudo systemctl restart SERVICE
+
+# Reload
+sudo systemctl reload SERVICE
+
+# Enable at startup
+sudo systemctl enable SERVICE
+
+# Disable at startup
+sudo systemctl disable SERVICE
+
+# Disable and stop
+sudo systemctl disable --now SERVICE
+
+# Re-enable
+sudo systemctl enable --now SERVICE
+
+
+Processes
+# All processes
+ps aux
+
+# Process tree
+pstree
+
+# Interactive process monitor
+top
+
+# Better process monitor, if installed
+htop
+
+# Search for process
+pgrep -a PROCESS
+
+# View process details
+ps -fp PID
+
+
+Never disable services simply because you don't recognize their names. Identify their purpose first.
+7. Package management and updates
+# Update package lists
+sudo apt update
+
+# List available upgrades
+apt list --upgradable
+
+# Upgrade installed packages
+sudo apt upgrade
+
+# Search for package
+apt search PACKAGE
+
+# Package information
+apt show PACKAGE
+
+# Install package
+sudo apt install PACKAGE
+
+# Remove package
+sudo apt remove PACKAGE
+
+# Remove package and configuration
+sudo apt purge PACKAGE
+
+# Clean unused package files
+sudo apt autoremove
+
+# List installed packages
+dpkg -l
+
+# Check whether a package is installed
+dpkg -s PACKAGE
+
+# Find package owning a file
+dpkg -S /path/to/file
+
+
+Don't remove packages just because they look unnecessary. The competition image may depend on them.
+8. Kernel hardening
+Inspect kernel
+uname -a
+uname -r
+
+# Kernel parameters
+sysctl -a
+
+# Specific security settings
+sysctl kernel.randomize_va_space
+sysctl kernel.dmesg_restrict
+sysctl kernel.kptr_restrict
+sysctl kernel.yama.ptrace_scope
+sysctl net.ipv4.tcp_syncookies
+
+
+Edit kernel settings
+# Open sysctl configuration
+sudo nano /etc/sysctl.conf
+
+# List configuration files
+ls -la /etc/sysctl.d/
+
+# Apply configuration
+sudo sysctl --system
+
+# Check a setting
+sysctl SETTING_NAME
+
+
+Common security-related settings to understand:
+Setting	Purpose
+kernel.randomize_va_space	Address space randomization
+kernel.dmesg_restrict	Restricts kernel log access
+kernel.kptr_restrict	Restricts kernel pointer exposure
+kernel.yama.ptrace_scope	Controls process tracing
+net.ipv4.tcp_syncookies	TCP SYN flood protection
+
+Don't paste random sysctl configurations into your machine. Check existing requirements first.
+9. Password policies and PAM
+PAM controls authentication rules.
+Inspect configuration
+# Login definitions
+sudo nano /etc/login.defs
+
+# PAM configuration
+ls -la /etc/pam.d/
+
+# Password quality settings
+sudo nano /etc/security/pwquality.conf
+
+# Search password-related configuration
+grep -RniE 'pam_pwquality|pam_unix|pam_faillock' /etc/pam.d/
+
+
+Important password policy settings include:
+- Minimum password length
+- Password complexity
+- Password expiration
+- Failed login handling
+- Password reuse restrictions
+Be careful editing PAM. A broken authentication configuration can prevent logins.
+10. Find prohibited files and suspicious content
+CyberPatriot images can contain files that need investigation.
+# List home directories
+ls -la /home
+
+# Search home directories for files
+sudo find /home -type f -ls
+
+# Search for common media extensions
+sudo find /home -type f \( \
+-iname '*.mp3' -o \
+-iname '*.mp4' -o \
+-iname '*.mkv' -o \
+-iname '*.avi' -o \
+-iname '*.jpg' -o \
+-iname '*.png' \
+\) -print
+
+# Find hidden files
+sudo find /home -name '.*' -ls
+
+# Find recently modified files
+sudo find /home -type f -mtime -7 -ls
+
+# Find files owned by unknown/deleted users
+sudo find /home -nouser -ls
+
+# Find files owned by unknown/deleted groups
+sudo find /home -nogroup -ls
+
+
+Don't automatically delete files based on their extension. Check the actual competition rules and file contents.
+11. Network security
+# IP addresses
+ip addr
+
+# Routing table
+ip route
+
+# Network interfaces
+ip -brief link
+
+# Listening ports
+sudo ss -tulpn
+
+# Active connections
+sudo ss -ant
+
+# DNS configuration
+cat /etc/resolv.conf
+
+# Network manager status
+systemctl status NetworkManager
+
+# Check DNS
+getent hosts debian.org
+
+# Check connectivity
+ping -c 4 1.1.1.1
+
+
+12. AppArmor
+Debian supports AppArmor for mandatory access control.
+# Check status
+sudo aa-status
+
+# Check service
+sudo systemctl status apparmor
+
+# List profiles
+ls -la /etc/apparmor.d/
+
+# View kernel messages related to AppArmor
+sudo journalctl -k | grep -i apparmor
+
+
+Don't disable AppArmor to resolve an application issue without checking the relevant profile.
+13. Cron jobs and scheduled tasks
+# Current user's scheduled jobs
+crontab -l
+
+# Edit current user's jobs
+crontab -e
+
+# Root's scheduled jobs
+sudo crontab -l
+
+# System cron directories
+ls -la /etc/cron.d/
+ls -la /etc/cron.daily/
+ls -la /etc/cron.hourly/
+
+# Scheduled systemd timers
+systemctl list-timers --all
+
+
+Look for unfamiliar scheduled scripts and investigate their contents before making changes.
+14. Logs and auditing
+# Recent system logs
+sudo journalctl -n 100
+
+# Errors and warnings
+sudo journalctl -p warning
+
+# SSH logs
+sudo journalctl -u ssh
+
+# Authentication logs
+sudo tail -n 100 /var/log/auth.log
+
+# Recent login history
+last -n 30
+
+# Failed login attempts
+sudo lastb -n 30
+
+# Currently logged-in users
+who
+
+# User activity
+w
+
+
+15. Important file locations
+Learn these locations because you'll constantly encounter them.
+File/directory	Purpose
+/etc/passwd	User accounts
+/etc/shadow	Password hashes and aging
+/etc/group	Groups
+/etc/sudoers	Sudo permissions
+/etc/sudoers.d/	Additional sudo configuration
+/etc/ssh/sshd_config	SSH server configuration
+/etc/ufw/	UFW configuration
+/etc/sysctl.conf	Kernel parameters
+/etc/sysctl.d/	Additional kernel configuration
+/etc/login.defs	Login/password defaults
+/etc/pam.d/	Authentication configuration
+/etc/security/	Security-related PAM settings
+/var/log/	System logs
+/home/	User directories
+/root/	Root home directory
+/etc/cron.d/	Scheduled jobs
+
+16. Commands to protect yourself from mistakes
+These are especially important during competition.
+# Back up a configuration file
+sudo cp -a /etc/ssh/sshd_config \
+/etc/ssh/sshd_config.backup
+
+# Restore backup
+sudo cp -a /etc/ssh/sshd_config.backup \
+/etc/ssh/sshd_config
+
+# Check SSH configuration
+sudo sshd -t
+
+# Check sudo configuration
+sudo visudo -c
+
+# Check system services
+systemctl --failed
+
+# Check disk space
+df -h
+
+# Check memory
+free -h
+
+# Check system uptime
+uptime
+
+# Check recent errors
+sudo journalctl -p err -n 50
+
+
+
+Your CyberPatriot command priority list
+You don't need to memorize every command immediately. Learn these first.
+Top 20 commands to memorize
+0 / 20 learned
+
+0%
+
+
+
+[ ] 
+ 1. passwd USERNAME
+
+[ ] 
+ 2. chage -l USERNAME
+
+[ ] 
+ 3. id USERNAME
+
+[ ] 
+ 4. getent group sudo
+
+[ ] 
+ 5. usermod -aG sudo USERNAME
+
+[ ] 
+ 6. passwd -l USERNAME
+
+[ ] 
+ 7. chmod 640 FILE
+
+[ ] 
+ 8. chown root:root FILE
+
+[ ] 
+ 9. find /home -type f -ls
+
+[ ] 
+ 10. ss -tulpn
+
+[ ] 
+ 11. systemctl --failed
+
+[ ] 
+ 12. systemctl status SERVICE
+
+[ ] 
+ 13. systemctl disable --now SERVICE
+
+[ ] 
+ 14. ufw status verbose
+
+[ ] 
+ 15. ufw allow 22/tcp
+
+[ ] 
+ 16. sshd -t
+
+[ ] 
+ 17. sshd -T
+
+[ ] 
+ 18. apt list --upgradable
+
+[ ] 
+ 19. sysctl -a
+
+[ ] 
+ 20. journalctl -p warning
+
+
+Official reference
+The Debian documentation is worth keeping open while you practice:
+- Debian Reference: Authentication and access controls https://www.debian.org/doc/manuals/debian-reference/ch04.en.html?utm_source=chatgpt.com 
+- Debian Administrator's Handbook: User and group databases https://www.debian.org/doc/manuals/debian-handbook/sect.user-group-databases.en.html?utm_source=chatgpt.com
+- Debian Reference: Filesystem permissions https://www.debian.org/doc/manuals/debian-reference/ch01.en.html?utm_source=chatgpt.com 
+
+
+
+
+
+
+
+
+
+
+
+
