@@ -1,0 +1,97 @@
+IPv4 & Network Kernel Hardening
+Configuration files:
+- /etc/sysctl.conf
+- /etc/sysctl.d/*.conf
+Open:
+sudo nano /etc/sysctl.conf
+
+
+1. Important IPv4 settings
+These are common security baselines. Check routing requirements and the README before applying them.
+Setting	Hardened value	Purpose
+net.ipv4.tcp_syncookies	1	SYN flood protection
+net.ipv4.ip_forward	0	Disable IPv4 forwarding when not needed
+net.ipv4.conf.all.accept_redirects	0	Ignore ICMP redirects
+net.ipv4.conf.default.accept_redirects	0	Default redirect protection
+net.ipv4.conf.all.send_redirects	0	Disable sending redirects
+net.ipv4.conf.default.send_redirects	0	Default sending redirect protection
+net.ipv4.conf.all.accept_source_route	0	Disable source routing
+net.ipv4.conf.default.accept_source_route	0	Default source-route protection
+net.ipv4.conf.all.rp_filter	1	Reverse-path filtering
+net.ipv4.conf.default.rp_filter	1	Default reverse-path filtering
+net.ipv4.icmp_echo_ignore_broadcasts	1	Ignore broadcast ping requests
+net.ipv4.icmp_ignore_bogus_error_responses	1	Ignore bogus ICMP errors
+net.ipv4.conf.all.log_martians	1	Log suspicious packet sources
+net.ipv4.conf.default.log_martians	1	Default suspicious packet logging
+
+2. Example configuration
+You can put these settings in a dedicated file:
+sudo nano /etc/sysctl.d/99-cyberpatriot-ipv4.conf
+
+
+Example:
+# IPv4 security hardening
+
+net.ipv4.tcp_syncookies = 1
+
+net.ipv4.ip_forward = 0
+
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.default.log_martians = 1
+
+
+Don't apply this blindly: IPv4 forwarding may be required if Debian acts as a router, and reverse-path filtering can interfere with asymmetric or complex network routing.
+3. Apply and verify
+sudo sysctl --system
+
+
+Check individual values:
+sysctl net.ipv4.tcp_syncookies
+sysctl net.ipv4.ip_forward
+sysctl net.ipv4.conf.all.accept_redirects
+sysctl net.ipv4.conf.all.send_redirects
+sysctl net.ipv4.conf.all.rp_filter
+
+
+4. More IPv4 commands to know
+# Display IPv4 addresses
+ip -4 addr
+
+# Display IPv4 routes
+ip -4 route
+
+# Display IPv4 listening sockets
+sudo ss -4 -tulpn
+
+# Display IPv4 firewall rules
+sudo iptables -L -n -v
+
+# Display nftables rules
+sudo nft list ruleset
+
+# Display network interfaces
+ip -br -4 addr
+
+
+5. Additional kernel settings
+Don't forget these non-IPv4 settings either:
+Setting	Common value	Purpose
+kernel.randomize_va_space	2	ASLR
+kernel.dmesg_restrict	1	Restrict kernel logs
+kernel.kptr_restrict	2	Restrict kernel pointers
+kernel.yama.ptrace_scope	1	Restrict process tracing
